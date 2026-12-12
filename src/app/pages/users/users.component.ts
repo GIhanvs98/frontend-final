@@ -1,6 +1,7 @@
 import { Component, inject, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ToastService } from '../../core/services/toast.service';
+import { AuthService } from '../../core/services/auth.service';
 
 interface UserRecord {
   id: string;
@@ -91,13 +92,17 @@ interface UserRecord {
 })
 export class UsersComponent {
   private readonly toast = inject(ToastService);
+  private readonly authService = inject(AuthService);
   public search = '';
 
   public readonly users = signal<UserRecord[]>([
-    { id: '1', username: 'admin', email: 'admin@example.com', role: 'ROLE_ADMIN', active: true },
-    { id: '2', username: 'gihanvs98', email: 'gihan@example.com', role: 'ROLE_ADMIN', active: true },
-    { id: '3', username: 'amara.chen', email: 'amara.chen@company.com', role: 'ROLE_EMPLOYEE', active: true },
-    { id: '4', username: 'diego.ruiz', email: 'diego.ruiz@company.com', role: 'ROLE_EMPLOYEE', active: true }
+    {
+      id: 'current',
+      username: this.authService.username() || 'admin',
+      email: `${this.authService.username() || 'admin'}@example.com`,
+      role: (this.authService.role() as 'ROLE_ADMIN' | 'ROLE_EMPLOYEE') || 'ROLE_ADMIN',
+      active: true
+    }
   ]);
 
   public readonly filtered = computed(() => {

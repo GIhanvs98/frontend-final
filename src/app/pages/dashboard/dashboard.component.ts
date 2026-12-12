@@ -349,9 +349,7 @@ export class DashboardComponent implements OnInit {
   public readonly totalDocuments = signal(0);
   public readonly totalChunks = signal(0);
   public readonly activeUsers = signal(1);
-  public readonly recentActivity = signal<ActivityItem[]>([
-    { id: '1', title: 'Enterprise Knowledge Assistant ready', timeLabel: 'Just now', status: 'Answered' }
-  ]);
+  public readonly recentActivity = signal<ActivityItem[]>([]);
 
   public ngOnInit(): void {
     this.documentService.getDocuments().subscribe({

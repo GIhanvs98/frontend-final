@@ -98,11 +98,7 @@ export class ConversationsComponent {
   private readonly toast = inject(ToastService);
   public searchQuery = '';
 
-  public readonly conversations = signal<ConversationRecord[]>([
-    { id: 'c1', title: 'CPP401 Report Formatting Guidelines', user: 'gihanvs98', messageCount: 6, lastUpdated: '2 mins ago', toolsUsed: [], preview: '11pt Arial font, 1.5 line spacing, black comb binding...' },
-    { id: 'c2', title: 'Login Issue Support Ticket', user: 'admin', messageCount: 4, lastUpdated: '41 mins ago', toolsUsed: ['createTicket'], preview: 'Created Support Ticket for login issue reported by user X.' },
-    { id: 'c3', title: 'Server Maintenance Summary Email', user: 'gihanvs98', messageCount: 3, lastUpdated: '2 hours ago', toolsUsed: ['createSummaryEmail'], preview: 'Drafted summary email to project-manager@company.com.' }
-  ]);
+  public readonly conversations = signal<ConversationRecord[]>([]);
 
   public readonly filtered = computed(() => {
     const q = this.searchQuery.toLowerCase();

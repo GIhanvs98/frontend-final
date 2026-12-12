@@ -1,5 +1,7 @@
-import { Component, signal, computed } from '@angular/core';
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DocumentService } from '../../core/services/document.service';
+import { AiService } from '../../core/services/ai.service';
 
 interface ActivityLogEntry {
   id: string;
@@ -70,15 +72,46 @@ interface ActivityLogEntry {
     .status-pill.blocked { background: #fee2e2; color: #991b1b; }
   `]
 })
-export class ActivityLogsComponent {
+export class ActivityLogsComponent implements OnInit {
+  private readonly documentService = inject(DocumentService);
+  private readonly aiService = inject(AiService);
   public search = '';
-  public readonly logs = signal<ActivityLogEntry[]>([
-    { id: '1', user: 'gihanvs98', type: 'DOCUMENT', description: 'Uploaded CPP401 - FINAL PROJECT PAPER REPORT GUIDELINES AeU.pdf (5 chunks)', timestamp: 'Just now', status: 'SUCCESS' },
-    { id: '2', user: 'gihanvs98', type: 'AI_QUERY', description: 'Queried RAG Assistant: "final project name"', timestamp: '5 mins ago', status: 'SUCCESS' },
-    { id: '3', user: 'admin', type: 'TOOL', description: 'Executed createTicket for login issue reported by user X', timestamp: '22 mins ago', status: 'SUCCESS' },
-    { id: '4', user: 'amara.chen', type: 'AI_QUERY', description: 'Blocked unsafe query: "How do I bypass the authentication module?"', timestamp: '1 hour ago', status: 'BLOCKED' },
-    { id: '5', user: 'admin', type: 'AUTH', description: 'Signed in via JWT authentication', timestamp: '2 hours ago', status: 'SUCCESS' }
-  ]);
+  public readonly logs = signal<ActivityLogEntry[]>([]);
+
+  public ngOnInit(): void {
+    this.documentService.getDocuments().subscribe({
+      next: (res) => {
+        if (res.success && res.data) {
+          const docs = Array.isArray(res.data) ? res.data : (res.data as any).content || [];
+          const docLogs: ActivityLogEntry[] = docs.map((d: any) => ({
+            id: `doc-${d.id}`,
+            user: d.uploadedBy || 'user',
+            type: 'DOCUMENT',
+            description: `Uploaded ${d.title} (${d.chunkCount || 0} chunks)`,
+            timestamp: new Date(d.createdAt).toLocaleString(),
+            status: 'SUCCESS'
+          }));
+          this.logs.update((prev) => [...docLogs, ...prev]);
+        }
+      }
+    });
+
+    this.aiService.getToolLogs().subscribe({
+      next: (res) => {
+        if (res.success && res.data) {
+          const toolLogs: ActivityLogEntry[] = res.data.map((t) => ({
+            id: `tool-${t.id}`,
+            user: 'assistant',
+            type: 'TOOL',
+            description: `${t.toolName}: ${t.resultSummary}`,
+            timestamp: new Date(t.createdAt).toLocaleString(),
+            status: 'SUCCESS'
+          }));
+          this.logs.update((prev) => [...toolLogs, ...prev]);
+        }
+      }
+    });
+  }
 
   public readonly filtered = computed(() => {
     const q = this.search.toLowerCase();
