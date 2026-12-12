@@ -32,32 +32,6 @@ import { AuthService } from '../../../core/services/auth.service';
           }
         </div>
       </div>
-
-      @if (authService.isAuthenticated()) {
-        <!-- Workspace Selector Row -->
-        <div class="workspace-selector-row">
-          <span class="selector-label">Workspace</span>
-          <div class="selector-pill">
-            <span>{{ authService.role() === 'ROLE_ADMIN' ? 'Admin' : 'Employee' }}</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="6 9 12 15 18 9"/>
-            </svg>
-          </div>
-        </div>
-
-        <!-- WORKSPACE 3x2 Pill Tabs -->
-        <div class="workspace-tabs-section">
-          <div class="tabs-heading">WORKSPACE</div>
-          <nav class="tabs-grid">
-            <a routerLink="/dashboard" routerLinkActive="active" class="tab-pill">Overview</a>
-            <a routerLink="/chat" routerLinkActive="active" class="tab-pill">Chat</a>
-            <a routerLink="/chat" class="tab-pill">Conversations</a>
-            <a routerLink="/documents" routerLinkActive="active" class="tab-pill">Documents</a>
-            <a routerLink="/documents" class="tab-pill">Ingestion</a>
-            <a routerLink="/chat" class="tab-pill">Actions</a>
-          </nav>
-        </div>
-      }
     </header>
   `,
   styles: [`
