@@ -9,7 +9,8 @@ import {
   RagQueryRequest,
   RagQueryResponse,
   SimilarChunk,
-  SimilaritySearchRequest
+  SimilaritySearchRequest,
+  ToolCallLog
 } from '../models/ai.model';
 
 @Injectable({
@@ -29,5 +30,9 @@ export class AiService {
 
   public queryRag(request: RagQueryRequest): Observable<ApiResponse<RagQueryResponse>> {
     return this.http.post<ApiResponse<RagQueryResponse>>(`${this.baseUrl}/query`, request);
+  }
+
+  public getToolLogs(): Observable<ApiResponse<ToolCallLog[]>> {
+    return this.http.get<ApiResponse<ToolCallLog[]>>(`${this.baseUrl}/tools/logs`);
   }
 }

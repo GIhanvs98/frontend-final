@@ -140,6 +140,9 @@ import { DocumentChunkDto, DocumentDto } from '../../core/models/document.model'
                       <button (click)="download(doc)" class="btn-action download" title="Download Original">
                         Download
                       </button>
+                      <button (click)="deleteDocument(doc)" class="btn-action delete" title="Delete Document">
+                        Delete
+                      </button>
                     </td>
                   </tr>
                 }
@@ -552,7 +555,8 @@ export class DocumentsComponent implements OnInit {
       next: (res) => {
         this.loading.set(false);
         if (res.success && res.data) {
-          this.documents.set(res.data);
+          const list = Array.isArray(res.data) ? res.data : (res.data as any).content || [];
+          this.documents.set(list);
         }
       },
       error: () => {
@@ -670,6 +674,23 @@ export class DocumentsComponent implements OnInit {
         a.download = doc.fileName;
         a.click();
         window.URL.revokeObjectURL(url);
+      }
+    });
+  }
+
+  public deleteDocument(doc: DocumentDto): void {
+    if (!confirm(`Delete "${doc.title}"?`)) {
+      return;
+    }
+    this.documentService.deleteDocument(doc.id).subscribe({
+      next: () => {
+        this.uploadSuccess.set(true);
+        this.uploadMessage.set(`Document '${doc.title}' deleted.`);
+        this.loadDocuments();
+      },
+      error: (err) => {
+        this.uploadSuccess.set(false);
+        this.uploadMessage.set(err.error?.message || 'Failed to delete document.');
       }
     });
   }

@@ -37,4 +37,8 @@ export class DocumentService {
       responseType: 'blob'
     });
   }
+
+  public deleteDocument(id: string): Observable<ApiResponse<void>> {
+    return this.http.delete<ApiResponse<void>>(`${this.baseUrl}/${id}`);
+  }
 }

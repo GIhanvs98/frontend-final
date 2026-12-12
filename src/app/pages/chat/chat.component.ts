@@ -60,6 +60,15 @@ import { ChatMessage, Citation } from '../../core/models/ai.model';
         <button (click)="usePrompt('Explain how documents are uploaded and chunked before vector embedding.')" class="prompt-chip">
           Document Chunking Flow
         </button>
+        <button (click)="usePrompt('Create a support ticket for a login issue reported by user X.')" class="prompt-chip">
+          🎫 Create Support Ticket
+        </button>
+        <button (click)="usePrompt('Draft a summary email for the project manager regarding recent server maintenance.')" class="prompt-chip">
+          ✉️ Draft Summary Email
+        </button>
+        <button (click)="usePrompt('Query the database for the current number of active users in the system.')" class="prompt-chip">
+          📊 Query System Stats
+        </button>
       </div>
 
       <!-- Messages Thread -->
@@ -104,7 +113,7 @@ import { ChatMessage, Citation } from '../../core/models/ai.model';
                             <span class="citation-badge">Chunk #{{ citation.chunkIndex + 1 }} • {{ (citation.similarityScore * 100).toFixed(1) }}% match</span>
                           </div>
                           <div class="citation-excerpt">
-                            "{{ citation.excerpt }}"
+                            "{{ citation.excerpt || citation.content }}"
                           </div>
                         </div>
                       }
@@ -462,6 +471,7 @@ export class ChatComponent {
     this.loading.set(true);
 
     this.aiService.queryRag({
+      query: question,
       question: question,
       topK: Number(this.topK),
       minScore: Number(this.minScore)
@@ -469,6 +479,7 @@ export class ChatComponent {
       next: (res) => {
         this.loading.set(false);
         const data = res.data;
+        const confidence = data.confidenceScore ?? (data.citations && data.citations.length > 0 ? data.citations[0].similarityScore : undefined);
         this.messages.update(list => list.map(msg => {
           if (msg.id === tempId) {
             return {
@@ -477,7 +488,7 @@ export class ChatComponent {
               content: data.answer,
               timestamp: new Date(),
               citations: data.citations,
-              confidenceScore: data.confidenceScore,
+              confidenceScore: confidence,
               loading: false
             };
           }
