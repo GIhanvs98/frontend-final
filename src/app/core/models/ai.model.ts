@@ -7,12 +7,12 @@ export interface IngestChunkRequest {
 }
 
 export interface IngestChunkResponse {
-  chunkId: string;
-  documentId: string;
-  documentTitle: string;
-  chunkIndex: number;
-  dimension: number;
-  createdAt: string;
+  chunkId?: string;
+  documentId?: string;
+  documentTitle?: string;
+  chunkIndex?: number;
+  dimension?: number;
+  createdAt?: string;
 }
 
 export interface SimilaritySearchRequest {
@@ -31,7 +31,8 @@ export interface SimilarChunk {
 }
 
 export interface RagQueryRequest {
-  question: string;
+  query: string;
+  question?: string;
   topK?: number;
   minScore?: number;
 }
@@ -41,17 +42,19 @@ export interface Citation {
   documentId: string;
   documentTitle: string;
   chunkIndex: number;
-  excerpt: string;
+  content?: string;
+  excerpt?: string;
   similarityScore: number;
 }
 
 export interface RagQueryResponse {
-  question: string;
+  query?: string;
+  question?: string;
   answer: string;
-  confidenceScore: number;
-  retrievedChunksCount: number;
   citations: Citation[];
-  processedAt: string;
+  processingTimeMs?: number;
+  confidenceScore?: number;
+  retrievedChunksCount?: number;
 }
 
 export interface ChatMessage {
@@ -62,4 +65,13 @@ export interface ChatMessage {
   citations?: Citation[];
   confidenceScore?: number;
   loading?: boolean;
+}
+
+export interface ToolCallLog {
+  id: string;
+  toolName: string;
+  arguments: string;
+  resultStatus: string;
+  resultSummary: string;
+  createdAt: string;
 }

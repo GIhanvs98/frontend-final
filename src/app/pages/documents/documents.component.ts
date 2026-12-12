@@ -1,196 +1,134 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { SlicePipe } from '@angular/common';
 import { DocumentService } from '../../core/services/document.service';
 import { AiService } from '../../core/services/ai.service';
+import { ToastService } from '../../core/services/toast.service';
 import { DocumentChunkDto, DocumentDto } from '../../core/models/document.model';
 
 @Component({
   selector: 'app-documents',
   standalone: true,
-  imports: [FormsModule, SlicePipe],
+  imports: [FormsModule],
   template: `
-    <div class="documents-page">
-      <div class="page-header">
+    <div class="docs-page">
+      <!-- Top Header -->
+      <div class="docs-header">
         <div>
-          <h2>Document Repository & Vector Ingestion</h2>
-          <p>Upload enterprise documentation, verify sliding-window text chunking, and sync to the AI vector store.</p>
+          <h1>Documents</h1>
+          <p class="breadcrumb">Knowledge Assistant / Documents</p>
         </div>
+        <span class="status-pill online">System online</span>
       </div>
 
-      <!-- Upload Section -->
-      <div class="upload-card">
-        <h3>Upload Knowledge Source</h3>
-        <form (ngSubmit)="onUpload()" class="upload-form">
-          <div class="form-row">
-            <div class="form-group flex-1">
-              <label for="docTitle">Document Title</label>
-              <input
-                id="docTitle"
-                type="text"
-                name="title"
-                [(ngModel)]="uploadTitle"
-                placeholder="e.g. Microservices Architecture Guide"
-                required
-              />
-            </div>
-
-            <div class="form-group flex-1">
-              <label for="docFile">File (.txt, .md, .pdf, .json, .csv)</label>
-              <input
-                id="docFile"
-                type="file"
-                (change)="onFileSelected($event)"
-                required
-              />
-            </div>
-
-            <div class="form-actions">
-              <button
-                type="submit"
-                [disabled]="uploading() || !selectedFile || !uploadTitle"
-                class="btn-upload"
-              >
-                @if (uploading()) {
-                  <span class="spinner"></span>
-                  <span>Processing...</span>
-                } @else {
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                    <polyline points="17 8 12 3 7 8"/>
-                    <line x1="12" y1="3" x2="12" y2="15"/>
-                  </svg>
-                  <span>Upload & Chunk</span>
-                }
-              </button>
-            </div>
-          </div>
-        </form>
-
-        @if (uploadMessage()) {
-          <div [class]="uploadSuccess() ? 'alert-success' : 'alert-error'">
-            {{ uploadMessage() }}
-          </div>
-        }
+      <!-- Sub-header -->
+      <div class="sub-header">
+        <h2>Document library</h2>
+        <span class="type-pill">PDF / TXT</span>
       </div>
 
-      <!-- Documents List Section -->
-      <div class="list-card">
-        <div class="list-header">
-          <h3>Ingested Knowledge Documents ({{ documents().length }})</h3>
-          <button (click)="loadDocuments()" class="btn-refresh" title="Reload Documents">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="23 4 23 10 17 10"/>
-              <polyline points="1 20 1 14 7 14"/>
-              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-            </svg>
-            <span>Refresh</span>
-          </button>
+      <!-- Upload Card (Drag & Drop + Browse) -->
+      <div
+        class="upload-card"
+        [class.dragging]="isDragging()"
+        (dragover)="onDragOver($event)"
+        (dragleave)="isDragging.set(false)"
+        (drop)="onDrop($event)"
+      >
+        <div class="upload-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
         </div>
+        <h3>Upload documents</h3>
+        <p class="upload-sub">Drag and drop or browse files. Maximum 25 MB per file.</p>
+        <span class="format-pill">PDF and plain text only</span>
 
-        @if (loading()) {
-          <div class="loading-state">
-            <span class="spinner"></span>
-            <p>Loading document records...</p>
-          </div>
-        } @else if (documents().length === 0) {
-          <div class="empty-state">
-            <p>No documents found. Upload your first knowledge source above.</p>
-          </div>
-        } @else {
-          <div class="table-responsive">
-            <table class="docs-table">
-              <thead>
-                <tr>
-                  <th>Title</th>
-                  <th>File Name</th>
-                  <th>File Size</th>
-                  <th>Chunks</th>
-                  <th>Status</th>
-                  <th>Uploaded At</th>
-                  <th class="text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (doc of documents(); track doc.id) {
-                  <tr>
-                    <td class="font-semibold">{{ doc.title }}</td>
-                    <td class="text-muted">{{ doc.fileName }}</td>
-                    <td>{{ (doc.fileSize / 1024).toFixed(1) }} KB</td>
-                    <td>
-                      <span class="chunk-badge">{{ doc.chunkCount }} chunks</span>
-                    </td>
-                    <td>
-                      <span [class]="'status-pill ' + doc.status.toLowerCase()">
-                        {{ doc.status }}
-                      </span>
-                    </td>
-                    <td class="text-muted">{{ doc.createdAt | slice:0:16 }}</td>
-                    <td class="text-right actions-cell">
-                      <button (click)="viewChunks(doc)" class="btn-action view" title="View Document Chunks">
-                        Inspect Chunks
-                      </button>
-                      <button (click)="syncToVectorStore(doc)" [disabled]="syncing() === doc.id" class="btn-action sync" title="Generate Embeddings in AI Service">
-                        @if (syncing() === doc.id) {
-                          Syncing...
-                        } @else {
-                          Sync AI Vector
-                        }
-                      </button>
-                      <button (click)="download(doc)" class="btn-action download" title="Download Original">
-                        Download
-                      </button>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
+        <input
+          #fileInput
+          type="file"
+          accept=".pdf,.txt,.md,.csv,.docx"
+          (change)="onFileSelected($event)"
+          hidden
+        />
+
+        <button (click)="fileInput.click()" [disabled]="uploading()" class="choose-btn">
+          {{ uploading() ? 'Uploading & Chunking...' : '+ Choose files' }}
+        </button>
       </div>
 
-      <!-- Chunks Inspection Modal -->
-      @if (selectedDocForChunks()) {
-        <div class="modal-backdrop" (click)="closeChunksModal()">
-          <div class="modal-dialog" (click)="$event.stopPropagation()">
-            <div class="modal-header">
-              <div>
-                <h3>Chunks for: {{ selectedDocForChunks()?.title }}</h3>
-                <span class="sub-text">500 characters window • 50 characters overlap</span>
+      <!-- Search Pill -->
+      <input
+        type="text"
+        [(ngModel)]="searchQuery"
+        placeholder="Search by document name"
+        class="search-pill"
+      />
+
+      <!-- Filter Tabs -->
+      <div class="filter-tabs">
+        <button (click)="activeFilter.set('ALL')" [class.active]="activeFilter() === 'ALL'">All</button>
+        <button (click)="activeFilter.set('PDF')" [class.active]="activeFilter() === 'PDF'">PDF</button>
+        <button (click)="activeFilter.set('TXT')" [class.active]="activeFilter() === 'TXT'">TXT</button>
+      </div>
+
+      <!-- Document Cards List -->
+      @if (loading()) {
+        <div class="empty-state">Loading documents...</div>
+      } @else if (filteredDocuments().length === 0) {
+        <div class="empty-state">No documents found. Upload your first PDF or TXT document above.</div>
+      } @else {
+        <div class="doc-list">
+          @for (doc of filteredDocuments(); track doc.id) {
+            <div class="doc-card">
+              <div class="doc-left">
+                <div class="doc-icon" [class.pdf]="doc.fileName?.toLowerCase()?.endsWith('.pdf')">
+                  {{ doc.fileName?.toLowerCase()?.endsWith('.pdf') ? 'PDF' : 'TXT' }}
+                </div>
+                <div>
+                  <div class="doc-title">{{ doc.title }}</div>
+                  <div class="doc-meta">{{ formatSize(doc.fileSize) }} · {{ doc.chunkCount }} chunks</div>
+                </div>
               </div>
-              <button (click)="closeChunksModal()" class="btn-close">&times;</button>
-            </div>
 
+              <div class="doc-right">
+                <span class="status-pill" [class.online]="doc.chunkCount > 0" [class.processing]="doc.chunkCount === 0">
+                  {{ doc.chunkCount > 0 ? 'Indexed' : 'Processing' }}
+                </span>
+                <button (click)="viewChunks(doc)" class="act-btn">Chunks</button>
+                <button (click)="syncToVectorStore(doc)" [disabled]="syncing() === doc.id" class="act-btn primary">
+                  {{ syncing() === doc.id ? 'Syncing...' : 'Sync AI' }}
+                </button>
+                <button (click)="download(doc)" class="act-btn">Download</button>
+                <button (click)="deleteDocument(doc)" class="act-btn danger">Delete</button>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- Chunk Inspector Modal -->
+      @if (selectedDocForChunks()) {
+        <div class="modal-backdrop" (click)="closeChunks()">
+          <div class="modal-card" (click)="$event.stopPropagation()">
+            <div class="modal-head">
+              <h3>Chunks: {{ selectedDocForChunks()?.title }}</h3>
+              <button (click)="closeChunks()" class="close-btn">×</button>
+            </div>
             <div class="modal-body">
               @if (loadingChunks()) {
-                <div class="loading-state">
-                  <span class="spinner"></span>
-                  <p>Fetching chunks from Document Service...</p>
-                </div>
+                <p>Loading chunks...</p>
               } @else if (chunks().length === 0) {
-                <p class="empty-state">No chunks available for this document.</p>
+                <p>No chunks found for this document.</p>
               } @else {
-                <div class="chunks-list">
-                  @for (chunk of chunks(); track chunk.id) {
-                    <div class="chunk-card">
-                      <div class="chunk-header">
-                        <span class="chunk-num">Chunk #{{ chunk.chunkIndex + 1 }}</span>
-                        <span class="token-count">Tokens: ~{{ chunk.tokenCount }}</span>
-                      </div>
-                      <div class="chunk-content">
-                        {{ chunk.content }}
-                      </div>
-                    </div>
-                  }
-                </div>
+                @for (chunk of chunks(); track chunk.id) {
+                  <div class="chunk-item">
+                    <div class="chunk-idx">Chunk #{{ chunk.chunkIndex + 1 }}</div>
+                    <div class="chunk-text">{{ chunk.content }}</div>
+                  </div>
+                }
               }
-            </div>
-
-            <div class="modal-footer">
-              <button (click)="closeChunksModal()" class="btn-secondary">Close</button>
-              <button (click)="syncToVectorStore(selectedDocForChunks()!)" [disabled]="syncing() === selectedDocForChunks()?.id" class="btn-primary">
-                {{ syncing() === selectedDocForChunks()?.id ? 'Syncing...' : 'Sync All Chunks to AI Service' }}
-              </button>
             </div>
           </div>
         </div>
@@ -198,349 +136,175 @@ import { DocumentChunkDto, DocumentDto } from '../../core/models/document.model'
     </div>
   `,
   styles: [`
-    .documents-page {
-      padding: 2rem;
+    .docs-page {
+      background: #f4f4f5;
+      min-height: calc(100vh - 64px);
+      padding: 1.5rem 2rem;
+      color: #18181b;
       display: flex;
       flex-direction: column;
-      gap: 1.5rem;
-      max-width: 1400px;
-      margin: 0 auto;
-    }
-    .page-header h2 {
-      margin: 0 0 0.25rem;
-      color: #f8fafc;
-      font-size: 1.5rem;
-      font-weight: 700;
-    }
-    .page-header p {
-      margin: 0;
-      color: #94a3b8;
-      font-size: 0.9rem;
-    }
-    .upload-card, .list-card {
-      background: #0f172a;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
-      padding: 1.5rem;
-    }
-    .upload-card h3, .list-card h3 {
-      margin: 0 0 1.25rem;
-      color: #f8fafc;
-      font-size: 1.15rem;
-      font-weight: 600;
-    }
-    .upload-form .form-row {
-      display: flex;
       gap: 1rem;
-      align-items: flex-end;
+    }
+
+    .docs-header { display: flex; justify-content: space-between; align-items: flex-start; }
+    .docs-header h1 { margin: 0; font-size: 1.4rem; font-weight: 700; }
+    .breadcrumb { margin: 0.2rem 0 0; font-size: 0.85rem; color: #71717a; }
+
+    .sub-header { display: flex; justify-content: space-between; align-items: center; }
+    .sub-header h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+    .type-pill { background: #e4e4e7; color: #3f3f46; font-size: 0.78rem; font-weight: 600; padding: 0.25rem 0.7rem; border-radius: 9999px; }
+
+    .status-pill {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.25rem 0.7rem;
+      border-radius: 9999px;
+      background: #e4e4e7;
+      color: #3f3f46;
+    }
+    .status-pill.online { background: #dcfce7; color: #166534; }
+    .status-pill.processing { background: #ffedd5; color: #9a3412; }
+
+    .upload-card {
+      background: #fafafa;
+      border: 1px solid #d4d4d8;
+      border-radius: 12px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      transition: border-color 0.15s ease;
+    }
+    .upload-card.dragging { border-color: #2563eb; background: #eff6ff; }
+    .upload-icon { color: #52525b; }
+    .upload-card h3 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+    .upload-sub { margin: 0; font-size: 0.85rem; color: #71717a; }
+    .format-pill { align-self: flex-start; background: #e4e4e7; color: #18181b; font-size: 0.76rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 9999px; }
+
+    .choose-btn {
+      margin-top: 0.5rem;
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid #d4d4d8;
+      border-radius: 9999px;
+      padding: 0.65rem 1rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: #3f3f46;
+      cursor: pointer;
+    }
+    .choose-btn:hover:not(:disabled) { background: #f4f4f5; color: #18181b; }
+
+    .search-pill {
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid #d4d4d8;
+      border-radius: 9999px;
+      padding: 0.65rem 1.1rem;
+      font-size: 0.9rem;
+      outline: none;
+      box-sizing: border-box;
+    }
+
+    .filter-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid #e4e4e7;
+    }
+    .filter-tabs button {
+      background: none;
+      border: none;
+      padding: 0.65rem;
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: #71717a;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .filter-tabs button.active { color: #18181b; font-weight: 700; border-bottom-color: #18181b; }
+
+    .doc-list { display: flex; flex-direction: column; gap: 0.65rem; }
+    .doc-card {
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 12px;
+      padding: 0.9rem 1.1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
       flex-wrap: wrap;
     }
-    .flex-1 { flex: 1; min-width: 260px; }
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 0.4rem;
-    }
-    .form-group label {
-      font-size: 0.82rem;
-      font-weight: 500;
-      color: #cbd5e1;
-    }
-    .form-group input {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+    .doc-left { display: flex; align-items: center; gap: 0.85rem; }
+    .doc-icon {
+      width: 34px;
+      height: 34px;
       border-radius: 8px;
-      padding: 0.65rem 0.85rem;
-      color: #f8fafc;
-      font-size: 0.88rem;
-      outline: none;
-    }
-    .form-group input:focus {
-      border-color: #3b82f6;
-    }
-    .form-actions {
-      display: flex;
-      align-items: flex-end;
-    }
-    .btn-upload {
-      background: linear-gradient(135deg, #3b82f6, #2563eb);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 0.7rem 1.25rem;
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      height: 40px;
-    }
-    .btn-upload:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-    .alert-success {
-      margin-top: 1rem;
-      padding: 0.75rem 1rem;
-      background: rgba(16, 185, 129, 0.15);
-      border: 1px solid rgba(16, 185, 129, 0.3);
-      color: #34d399;
-      border-radius: 8px;
-      font-size: 0.85rem;
-    }
-    .alert-error {
-      margin-top: 1rem;
-      padding: 0.75rem 1rem;
-      background: rgba(239, 68, 68, 0.15);
-      border: 1px solid rgba(239, 68, 68, 0.3);
-      color: #f87171;
-      border-radius: 8px;
-      font-size: 0.85rem;
-    }
-    .list-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 1rem;
-    }
-    .btn-refresh {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: #cbd5e1;
-      padding: 0.4rem 0.8rem;
-      border-radius: 6px;
-      font-size: 0.8rem;
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      cursor: pointer;
-    }
-    .table-responsive {
-      overflow-x: auto;
-    }
-    .docs-table {
-      width: 100%;
-      border-collapse: collapse;
-      text-align: left;
-      font-size: 0.86rem;
-    }
-    .docs-table th {
-      padding: 0.75rem 0.85rem;
-      color: #64748b;
-      font-weight: 600;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    .docs-table td {
-      padding: 0.85rem;
-      color: #cbd5e1;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-    }
-    .font-semibold { font-weight: 600; color: #f8fafc; }
-    .text-muted { color: #64748b; font-size: 0.8rem; }
-    .text-right { text-align: right; }
-    .chunk-badge {
-      background: rgba(168, 85, 247, 0.15);
-      color: #c084fc;
-      padding: 0.2rem 0.5rem;
-      border-radius: 9999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-    }
-    .status-pill {
-      font-size: 0.72rem;
-      padding: 0.2rem 0.5rem;
-      border-radius: 4px;
-      font-weight: 600;
-    }
-    .status-pill.processed {
-      background: rgba(16, 185, 129, 0.15);
-      color: #34d399;
-    }
-    .status-pill.pending {
-      background: rgba(245, 158, 11, 0.15);
-      color: #fbbf24;
-    }
-    .actions-cell {
-      display: flex;
-      justify-content: flex-end;
-      gap: 0.5rem;
-    }
-    .btn-action {
-      border: none;
-      padding: 0.35rem 0.65rem;
-      border-radius: 6px;
-      font-size: 0.76rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-    .btn-action.view {
-      background: rgba(59, 130, 246, 0.15);
-      color: #60a5fa;
-    }
-    .btn-action.sync {
-      background: rgba(16, 185, 129, 0.15);
-      color: #34d399;
-    }
-    .btn-action.download {
-      background: rgba(255, 255, 255, 0.06);
-      color: #cbd5e1;
-    }
-    .btn-action:hover:not(:disabled) {
-      filter: brightness(1.2);
-    }
-    .btn-action:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    /* Modal styles */
-    .modal-backdrop {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100vw;
-      height: 100vh;
-      background: rgba(0, 0, 0, 0.7);
-      backdrop-filter: blur(4px);
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 0.68rem;
+      font-weight: 700;
       display: flex;
       align-items: center;
       justify-content: center;
-      z-index: 100;
-      padding: 1.5rem;
     }
-    .modal-dialog {
-      background: #0f172a;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 16px;
-      width: 100%;
-      max-width: 800px;
-      max-height: 85vh;
-      display: flex;
-      flex-direction: column;
-      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
-    }
-    .modal-header {
-      padding: 1.25rem 1.5rem;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-    }
-    .modal-header h3 {
-      margin: 0 0 0.2rem;
-      color: #f8fafc;
-      font-size: 1.2rem;
-    }
-    .sub-text {
+    .doc-icon.pdf { background: #dc2626; }
+    .doc-title { font-weight: 600; font-size: 0.92rem; color: #18181b; }
+    .doc-meta { font-size: 0.78rem; color: #71717a; margin-top: 0.15rem; }
+
+    .doc-right { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+    .act-btn {
+      background: #ffffff;
+      border: 1px solid #d4d4d8;
+      border-radius: 6px;
+      padding: 0.3rem 0.6rem;
       font-size: 0.78rem;
-      color: #64748b;
-    }
-    .btn-close {
-      background: transparent;
-      border: none;
-      font-size: 1.5rem;
-      color: #94a3b8;
       cursor: pointer;
+      color: #3f3f46;
     }
-    .modal-body {
-      padding: 1.5rem;
-      overflow-y: auto;
-      flex: 1;
-    }
-    .chunks-list {
-      display: flex;
-      flex-direction: column;
-      gap: 1rem;
-    }
-    .chunk-card {
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      border-radius: 10px;
-      padding: 1rem;
-    }
-    .chunk-header {
-      display: flex;
-      justify-content: space-between;
-      margin-bottom: 0.6rem;
-      font-size: 0.78rem;
-    }
-    .chunk-num {
-      color: #60a5fa;
-      font-weight: 600;
-    }
-    .token-count {
-      color: #64748b;
-    }
-    .chunk-content {
-      font-family: monospace;
-      font-size: 0.82rem;
-      color: #cbd5e1;
-      line-height: 1.5;
-      white-space: pre-wrap;
-      background: rgba(0, 0, 0, 0.25);
-      padding: 0.75rem;
-      border-radius: 6px;
-    }
-    .modal-footer {
-      padding: 1.25rem 1.5rem;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
-      display: flex;
-      justify-content: flex-end;
-      gap: 0.75rem;
-    }
-    .btn-primary {
-      background: #3b82f6;
-      color: #fff;
-      border: none;
-      padding: 0.55rem 1.1rem;
-      border-radius: 6px;
-      font-weight: 600;
-      font-size: 0.85rem;
-      cursor: pointer;
-    }
-    .btn-secondary {
-      background: rgba(255, 255, 255, 0.08);
-      color: #cbd5e1;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      padding: 0.55rem 1.1rem;
-      border-radius: 6px;
-      font-weight: 500;
-      font-size: 0.85rem;
-      cursor: pointer;
-    }
-    .spinner {
-      width: 14px;
-      height: 14px;
-      border: 2px solid rgba(255, 255, 255, 0.2);
-      border-top-color: #fff;
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-      display: inline-block;
-    }
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
+    .act-btn.primary { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; font-weight: 600; }
+    .act-btn.danger { color: #dc2626; border-color: #fecaca; }
+
+    .empty-state { text-align: center; padding: 2.5rem; color: #71717a; font-size: 0.9rem; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; z-index: 100; }
+    .modal-card { background: #ffffff; border-radius: 12px; width: 90%; max-width: 720px; max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid #e4e4e7; }
+    .modal-head h3 { margin: 0; font-size: 1rem; }
+    .close-btn { background: none; border: none; font-size: 1.4rem; cursor: pointer; color: #71717a; }
+    .modal-body { padding: 1rem 1.25rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; }
+    .chunk-item { background: #f4f4f5; border-radius: 8px; padding: 0.75rem; font-size: 0.85rem; }
+    .chunk-idx { font-weight: 700; font-size: 0.78rem; color: #52525b; margin-bottom: 0.25rem; }
+    .chunk-text { white-space: pre-wrap; color: #18181b; line-height: 1.45; }
   `]
 })
 export class DocumentsComponent implements OnInit {
   private readonly documentService = inject(DocumentService);
   private readonly aiService = inject(AiService);
+  private readonly toast = inject(ToastService);
 
+  public searchQuery = '';
+  public readonly activeFilter = signal<'ALL' | 'PDF' | 'TXT'>('ALL');
   public readonly documents = signal<DocumentDto[]>([]);
   public readonly loading = signal(false);
   public readonly uploading = signal(false);
   public readonly syncing = signal<string | null>(null);
+  public readonly isDragging = signal(false);
 
-  public uploadTitle = '';
-  public selectedFile: File | null = null;
-  public uploadMessage = signal<string | null>(null);
-  public uploadSuccess = signal(true);
+  public readonly selectedDocForChunks = signal<DocumentDto | null>(null);
+  public readonly chunks = signal<DocumentChunkDto[]>([]);
+  public readonly loadingChunks = signal(false);
 
-  // Modal State
-  public selectedDocForChunks = signal<DocumentDto | null>(null);
-  public chunks = signal<DocumentChunkDto[]>([]);
-  public loadingChunks = signal(false);
+  public readonly filteredDocuments = computed(() => {
+    const q = this.searchQuery.toLowerCase();
+    const filter = this.activeFilter();
+    return this.documents().filter((doc) => {
+      const matchesQuery = !q || doc.title.toLowerCase().includes(q) || (doc.fileName || '').toLowerCase().includes(q);
+      const isPdf = (doc.fileName || '').toLowerCase().endsWith('.pdf');
+      const matchesType = filter === 'ALL' || (filter === 'PDF' && isPdf) || (filter === 'TXT' && !isPdf);
+      return matchesQuery && matchesType;
+    });
+  });
 
   public ngOnInit(): void {
     this.loadDocuments();
@@ -552,45 +316,51 @@ export class DocumentsComponent implements OnInit {
       next: (res) => {
         this.loading.set(false);
         if (res.success && res.data) {
-          this.documents.set(res.data);
+          const list = Array.isArray(res.data) ? res.data : (res.data as any).content || [];
+          this.documents.set(list);
         }
       },
-      error: () => {
-        this.loading.set(false);
-      }
+      error: () => this.loading.set(false)
     });
+  }
+
+  public onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.isDragging.set(true);
+  }
+
+  public onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.isDragging.set(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) this.uploadFile(file);
   }
 
   public onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.selectedFile = input.files[0];
-      if (!this.uploadTitle) {
-        // Auto-fill title from file name without extension
-        this.uploadTitle = this.selectedFile.name.replace(/\.[^/.]+$/, '');
-      }
+    const file = input.files?.[0];
+    if (file) {
+      this.uploadFile(file);
+      input.value = '';
     }
   }
 
-  public onUpload(): void {
-    if (!this.selectedFile || !this.uploadTitle) return;
-
+  private uploadFile(file: File): void {
+    if (file.size > 25 * 1024 * 1024) {
+      this.toast.error('File exceeds maximum size of 25 MB.');
+      return;
+    }
+    const title = file.name.replace(/\.[^/.]+$/, '');
     this.uploading.set(true);
-    this.uploadMessage.set(null);
-
-    this.documentService.uploadDocument(this.selectedFile, this.uploadTitle).subscribe({
+    this.documentService.uploadDocument(file, title).subscribe({
       next: (res) => {
         this.uploading.set(false);
-        this.uploadSuccess.set(true);
-        this.uploadMessage.set(`Document '${res.data.title}' uploaded successfully! Created ${res.data.chunkCount} chunks.`);
-        this.uploadTitle = '';
-        this.selectedFile = null;
+        this.toast.success(`Uploaded '${title}' (${res.data?.chunkCount || 0} chunks).`);
         this.loadDocuments();
       },
       error: (err) => {
         this.uploading.set(false);
-        this.uploadSuccess.set(false);
-        this.uploadMessage.set(err.error?.message || 'Document upload failed.');
+        this.toast.error(err.error?.message || 'Document upload failed.');
       }
     });
   }
@@ -601,36 +371,29 @@ export class DocumentsComponent implements OnInit {
     this.documentService.getDocumentChunks(doc.id).subscribe({
       next: (res) => {
         this.loadingChunks.set(false);
-        if (res.success && res.data) {
-          this.chunks.set(res.data);
-        }
+        this.chunks.set(res.data || []);
       },
-      error: () => {
-        this.loadingChunks.set(false);
-      }
+      error: () => this.loadingChunks.set(false)
     });
   }
 
-  public closeChunksModal(): void {
+  public closeChunks(): void {
     this.selectedDocForChunks.set(null);
     this.chunks.set([]);
   }
 
   public syncToVectorStore(doc: DocumentDto): void {
     this.syncing.set(doc.id);
-
-    // Fetch chunks and ingest them into AI vector store
     this.documentService.getDocumentChunks(doc.id).subscribe({
       next: (res) => {
-        if (!res.data || res.data.length === 0) {
+        const docChunks = res.data || [];
+        if (docChunks.length === 0) {
           this.syncing.set(null);
+          this.toast.error('No chunks to sync.');
           return;
         }
-
         let completed = 0;
-        const total = res.data.length;
-
-        res.data.forEach(chunk => {
+        for (const chunk of docChunks) {
           this.aiService.ingestChunk({
             chunkId: chunk.id,
             documentId: doc.id,
@@ -640,24 +403,16 @@ export class DocumentsComponent implements OnInit {
           }).subscribe({
             next: () => {
               completed++;
-              if (completed === total) {
+              if (completed === docChunks.length) {
                 this.syncing.set(null);
-                this.uploadSuccess.set(true);
-                this.uploadMessage.set(`Successfully synced all ${total} chunks for '${doc.title}' to AI Vector Store!`);
+                this.toast.success(`Synced ${docChunks.length} chunks for '${doc.title}' to AI Vector Store.`);
               }
             },
-            error: () => {
-              completed++;
-              if (completed === total) {
-                this.syncing.set(null);
-              }
-            }
+            error: () => this.syncing.set(null)
           });
-        });
+        }
       },
-      error: () => {
-        this.syncing.set(null);
-      }
+      error: () => this.syncing.set(null)
     });
   }
 
@@ -667,10 +422,27 @@ export class DocumentsComponent implements OnInit {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = doc.fileName;
+        a.download = doc.fileName || doc.title;
         a.click();
         window.URL.revokeObjectURL(url);
       }
     });
+  }
+
+  public deleteDocument(doc: DocumentDto): void {
+    if (!confirm(`Delete "${doc.title}"?`)) return;
+    this.documentService.deleteDocument(doc.id).subscribe({
+      next: () => {
+        this.toast.success(`Deleted '${doc.title}'.`);
+        this.loadDocuments();
+      },
+      error: (err) => this.toast.error(err.error?.message || 'Failed to delete document.')
+    });
+  }
+
+  public formatSize(bytes: number): string {
+    if (!bytes) return '0 KB';
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 }
