@@ -1,197 +1,210 @@
 import { Component, inject } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
   selector: 'app-navbar',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, RouterLinkActive],
   template: `
-    <header class="navbar-header">
-      <div class="navbar-brand">
+    <header class="workspace-nav">
+      <!-- Top Brand & Status Row -->
+      <div class="nav-top-row">
         <a routerLink="/dashboard" class="brand-link">
           <div class="brand-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2a4 4 0 0 0-4 4v2H6a2 2 0 0 0-2 2v2a4 4 0 0 0 4 4h1v4h6v-4h1a4 4 0 0 0 4-4v-2a2 2 0 0 0-2-2h-2V6a4 4 0 0 0-4-4z"/>
             </svg>
           </div>
           <div class="brand-text">
-            <span class="brand-title">KnowledgeAI</span>
-            <span class="brand-badge">Enterprise RAG</span>
+            <span class="brand-title">KNOWLEDGE AI</span>
+            <span class="brand-subtitle">Enterprise Knowledge Assistant</span>
           </div>
         </a>
+
+        <div class="nav-right">
+          <span class="demo-pill">Demo</span>
+          @if (authService.isAuthenticated()) {
+            <span class="user-badge">{{ authService.username() }}</span>
+            <button (click)="logout()" class="btn-logout" title="Sign Out">Logout</button>
+          } @else {
+            <a routerLink="/login" class="btn-login">Sign In</a>
+          }
+        </div>
       </div>
 
-      <div class="navbar-actions">
-        <div class="system-status">
-          <span class="status-dot"></span>
-          <span class="status-label">Gateway: 8080 Connected</span>
+      @if (authService.isAuthenticated()) {
+        <!-- Workspace Selector Row -->
+        <div class="workspace-selector-row">
+          <span class="selector-label">Workspace</span>
+          <div class="selector-pill">
+            <span>{{ authService.role() === 'ROLE_ADMIN' ? 'Admin' : 'Employee' }}</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </div>
         </div>
 
-        @if (authService.isAuthenticated()) {
-          <div class="user-pill">
-            <div class="avatar-circle">
-              {{ authService.username().charAt(0).toUpperCase() }}
-            </div>
-            <div class="user-details">
-              <span class="username">{{ authService.username() }}</span>
-              <span class="role-tag">{{ authService.role() }}</span>
-            </div>
-          </div>
-          <button (click)="logout()" class="btn-logout" title="Sign Out">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-              <polyline points="16 17 21 12 16 7"/>
-              <line x1="21" y1="12" x2="9" y2="12"/>
-            </svg>
-            <span>Logout</span>
-          </button>
-        } @else {
-          <a routerLink="/login" class="btn-login">Sign In</a>
-        }
-      </div>
+        <!-- WORKSPACE 3x2 Pill Tabs -->
+        <div class="workspace-tabs-section">
+          <div class="tabs-heading">WORKSPACE</div>
+          <nav class="tabs-grid">
+            <a routerLink="/dashboard" routerLinkActive="active" class="tab-pill">Overview</a>
+            <a routerLink="/chat" routerLinkActive="active" class="tab-pill">Chat</a>
+            <a routerLink="/chat" class="tab-pill">Conversations</a>
+            <a routerLink="/documents" routerLinkActive="active" class="tab-pill">Documents</a>
+            <a routerLink="/documents" class="tab-pill">Ingestion</a>
+            <a routerLink="/chat" class="tab-pill">Actions</a>
+          </nav>
+        </div>
+      }
     </header>
   `,
   styles: [`
-    .navbar-header {
-      height: 64px;
-      background: rgba(15, 23, 42, 0.95);
-      backdrop-filter: blur(12px);
+    .workspace-nav {
+      background: #0b1120;
+      color: #f8fafc;
+      padding: 1rem 1.5rem 1.25rem;
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .nav-top-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 1.5rem;
-      position: sticky;
-      top: 0;
-      z-index: 50;
+      margin-bottom: 0.9rem;
     }
+
     .brand-link {
       display: flex;
       align-items: center;
       gap: 0.75rem;
       text-decoration: none;
-      color: #fff;
+      color: #ffffff;
     }
+
     .brand-icon {
       width: 38px;
       height: 38px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      background: #2563eb;
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #fff;
-      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);
+      color: #ffffff;
     }
+
     .brand-text {
       display: flex;
       flex-direction: column;
     }
+
     .brand-title {
-      font-size: 1.1rem;
+      font-size: 0.95rem;
       font-weight: 700;
-      letter-spacing: -0.02em;
-      background: linear-gradient(90deg, #ffffff, #93c5fd);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      letter-spacing: 0.03em;
     }
-    .brand-badge {
-      font-size: 0.68rem;
-      text-transform: uppercase;
+
+    .brand-subtitle {
+      font-size: 0.75rem;
+      color: #94a3b8;
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .demo-pill {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.2rem 0.65rem;
+      border-radius: 9999px;
+    }
+
+    .user-badge {
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+
+    .btn-logout, .btn-login {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #e2e8f0;
+      font-size: 0.78rem;
+      padding: 0.3rem 0.75rem;
+      border-radius: 9999px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .btn-logout:hover, .btn-login:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    .workspace-selector-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .selector-label {
+      font-size: 0.78rem;
+      color: #94a3b8;
+    }
+
+    .selector-pill {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 9999px;
+      padding: 0.38rem 0.9rem;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .tabs-heading {
+      font-size: 0.7rem;
+      font-weight: 700;
       letter-spacing: 0.08em;
       color: #94a3b8;
-      font-weight: 600;
+      margin-bottom: 0.5rem;
     }
-    .navbar-actions {
-      display: flex;
-      align-items: center;
-      gap: 1.25rem;
+
+    .tabs-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.45rem;
     }
-    .system-status {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      font-size: 0.75rem;
-      color: #10b981;
-      background: rgba(16, 185, 129, 0.1);
-      padding: 0.35rem 0.75rem;
+
+    .tab-pill {
+      text-align: center;
+      padding: 0.48rem 0.75rem;
       border-radius: 9999px;
-      border: 1px solid rgba(16, 185, 129, 0.2);
-    }
-    .status-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #10b981;
-      box-shadow: 0 0 8px #10b981;
-    }
-    .user-pill {
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      padding: 0.3rem 0.75rem 0.3rem 0.4rem;
-      border-radius: 9999px;
-    }
-    .avatar-circle {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, #6366f1, #a855f7);
-      color: #fff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.78rem;
-      font-weight: 700;
-    }
-    .user-details {
-      display: flex;
-      flex-direction: column;
-    }
-    .username {
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: #f1f5f9;
-      line-height: 1.1;
-    }
-    .role-tag {
-      font-size: 0.65rem;
-      color: #60a5fa;
+      font-size: 0.84rem;
       font-weight: 500;
-    }
-    .btn-logout {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      background: transparent;
-      border: 1px solid rgba(239, 68, 68, 0.3);
-      color: #f87171;
-      padding: 0.45rem 0.85rem;
-      border-radius: 8px;
-      font-size: 0.82rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    .btn-logout:hover {
-      background: rgba(239, 68, 68, 0.15);
-      border-color: rgba(239, 68, 68, 0.5);
-    }
-    .btn-login {
-      background: #3b82f6;
-      color: #fff;
+      color: #e2e8f0;
       text-decoration: none;
-      padding: 0.5rem 1.1rem;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      transition: background 0.2s ease;
+      transition: all 0.15s ease;
     }
-    .btn-login:hover {
-      background: #2563eb;
+
+    .tab-pill:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+    }
+
+    .tab-pill.active {
+      background: #f8fafc;
+      color: #0b1120;
+      font-weight: 600;
     }
   `]
 })
